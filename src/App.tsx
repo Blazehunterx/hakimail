@@ -909,9 +909,9 @@ const App: React.FC = () => {
                   {/* Category Breakdown - Clickable */}
                   <div className="grid grid-cols-3 gap-4">
                     {[
-                      { label: 'Action Required', count: emails.filter(e => e.category === 'Action Required').length, color: 'haki-red', glow: 'rgba(230,30,42,0.2)', tab: 'Swordsman (Priority)' },
-                      { label: 'Awaiting Response', count: emails.filter(e => e.category === 'Awaiting Response').length, color: 'slate-400', glow: 'rgba(100,116,139,0.1)', tab: 'Navigator (Inbox)' },
-                      { label: 'Low Priority', count: emails.filter(e => e.category === 'Low Priority').length, color: 'slate-600', glow: 'rgba(71,85,105,0.1)', tab: 'Blackbeard' },
+                      { label: 'Action Required', count: processedEmails.filter(e => e.category === 'Action Required').length, color: 'haki-red', glow: 'rgba(230,30,42,0.2)', tab: 'Swordsman (Priority)' },
+                      { label: 'Awaiting Response', count: processedEmails.filter(e => e.category === 'Awaiting Response').length, color: 'slate-400', glow: 'rgba(100,116,139,0.1)', tab: 'Navigator (Inbox)' },
+                      { label: 'Low Priority', count: processedEmails.filter(e => e.category === 'Low Priority').length, color: 'slate-600', glow: 'rgba(71,85,105,0.1)', tab: 'Blackbeard' },
                     ].map(stat => (
                       <button
                         key={stat.label}
@@ -926,6 +926,41 @@ const App: React.FC = () => {
                       </button>
                     ))}
                   </div>
+
+                  {/* Signals Requiring Action List */}
+                  {processedEmails.filter(e => e.category === 'Action Required').length > 0 && (
+                    <div className="haki-card p-6 border-white/5 bg-haki-red/[0.02]">
+                      <h4 className="text-[9px] font-black uppercase tracking-[0.3em] text-haki-red mb-4 font-mono flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 bg-haki-red rounded-full animate-pulse" />
+                        SIGNALS REQUIRING ACTION
+                      </h4>
+                      <div className="space-y-3">
+                        {processedEmails.filter(e => e.category === 'Action Required').slice(0, 5).map(email => (
+                          <div key={email.id}
+                            onClick={() => { setSelectedEmail(email); setActiveTab('Navigator (Inbox)'); }}
+                            className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:border-haki-red/30 hover:bg-haki-red/5 transition-all cursor-pointer group"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[11px] font-black text-white/90 font-mono truncate group-hover:text-haki-red transition-colors">{email.subject}</p>
+                              <p className="text-[9px] text-slate-600 font-mono">{email.from} · {email.date}</p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0 ml-4">
+                              <span className="text-[7px] font-black px-2 py-0.5 border border-haki-red/20 text-haki-red/60 uppercase font-mono rounded">Tactical</span>
+                              <ChevronRight size={14} className="text-slate-700 group-hover:text-haki-red transition-all" />
+                            </div>
+                          </div>
+                        ))}
+                        {processedEmails.filter(e => e.category === 'Action Required').length > 5 && (
+                          <button
+                            onClick={() => setActiveTab('Swordsman (Priority)')}
+                            className="w-full text-center text-[8px] font-black text-slate-600 hover:text-haki-red transition-all font-mono uppercase tracking-[0.3em] pt-2"
+                          >
+                            + {processedEmails.filter(e => e.category === 'Action Required').length - 5} more signals in deep scan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Follow-Up Tracker */}
                   <div className="haki-card p-6 border-white/5">
@@ -1064,14 +1099,14 @@ const App: React.FC = () => {
                   </div>
 
                   {/* Urgent Signals Panel */}
-                  {emails.filter(e => e.category === 'Action Required').length > 0 && (
+                  {processedEmails.filter(e => e.category === 'Action Required').length > 0 && (
                     <div className="haki-card border-haki-red/20 bg-haki-red/[0.03] p-4">
                       <h4 className="text-[8px] font-black uppercase tracking-[0.3em] text-haki-red mb-3 font-mono flex items-center gap-2">
                         <span className="w-1.5 h-1.5 bg-haki-red rounded-full animate-pulse" />
-                        Action Required — {emails.filter(e => e.category === 'Action Required').length} signals need your attention
+                        Action Required — {processedEmails.filter(e => e.category === 'Action Required').length} signals need your attention
                       </h4>
                       <div className="space-y-2">
-                        {emails.filter(e => e.category === 'Action Required').slice(0, 4).map(email => (
+                        {processedEmails.filter(e => e.category === 'Action Required').slice(0, 4).map(email => (
                           <button
                             key={email.id}
                             onClick={() => { setSelectedEmail(email); setActiveTab('Navigator (Inbox)'); }}
@@ -1084,12 +1119,12 @@ const App: React.FC = () => {
                             <ChevronRight size={12} className="text-slate-700 group-hover:text-haki-red transition-colors shrink-0 ml-2" />
                           </button>
                         ))}
-                        {emails.filter(e => e.category === 'Action Required').length > 4 && (
+                        {processedEmails.filter(e => e.category === 'Action Required').length > 4 && (
                           <button
                             onClick={() => setActiveTab('Swordsman (Priority)')}
                             className="w-full text-[8px] font-black text-slate-600 hover:text-haki-red transition-colors font-mono uppercase tracking-wider py-1"
                           >
-                            +{emails.filter(e => e.category === 'Action Required').length - 4} more → View all
+                            +{processedEmails.filter(e => e.category === 'Action Required').length - 4} more → View all
                           </button>
                         )}
                       </div>
