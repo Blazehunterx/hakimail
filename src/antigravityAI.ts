@@ -26,6 +26,7 @@ let tacticalStyleMemory: StyleMemory = {
 
 let manualAlliesMemory = new Set<string>();
 let manualRoguesMemory = new Set<string>();
+let manualLabelsMemory: Record<string, SmartLabel> = {};
 
 export const antigravityAI = {
     async learnFromSentSignals(sentEmails: any[]) {
@@ -45,6 +46,11 @@ export const antigravityAI = {
         manualAlliesMemory = allies;
         manualRoguesMemory = rogues;
         console.log("// HAKI MEMORY UPDATED: Manual tactical patterns synced.");
+    },
+
+    syncManualLabels(labels: Record<string, SmartLabel>) {
+        manualLabelsMemory = labels;
+        console.log("// HAKI LABELS UPDATED: Manual label overrides synced.");
     },
 
     async analyzeEmail(subject: string, snippet: string, from: string, body: string): Promise<AISuggestion> {
@@ -184,6 +190,11 @@ export const antigravityAI = {
      * Auto-Categorize: Assign smart labels to emails
      */
     categorizeEmail(subject: string, body: string, fromEmail: string): SmartLabel {
+        // --- Manual Override Protocol ---
+        if (manualLabelsMemory[fromEmail]) {
+            return manualLabelsMemory[fromEmail];
+        }
+
         const text = `${subject} ${body}`.toLowerCase();
         const domain = fromEmail.split('@')[1]?.toLowerCase() || '';
 

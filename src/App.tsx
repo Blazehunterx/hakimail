@@ -137,6 +137,12 @@ const App: React.FC = () => {
   });
   const [chatInput, setChatInput] = useState('');
   const [isAIProcessing, setIsAIProcessing] = useState(false);
+  const [manualLabels, setManualLabels] = useState<Record<string, SmartLabel>>(() => {
+    try {
+      const stored = localStorage.getItem('hakimail_labels');
+      return stored ? JSON.parse(stored) : {};
+    } catch { return {}; }
+  });
 
   const login = useGoogleLogin({
     onSuccess: (tokenResponse) => {
@@ -202,8 +208,13 @@ const App: React.FC = () => {
   }, [manualUnimportant]);
 
   useEffect(() => {
+    localStorage.setItem('hakimail_labels', JSON.stringify(manualLabels));
+  }, [manualLabels]);
+
+  useEffect(() => {
     antigravityAI.syncManualClassifications(manualAllies, manualUnimportant);
-  }, [manualAllies, manualUnimportant]);
+    antigravityAI.syncManualLabels(manualLabels);
+  }, [manualAllies, manualUnimportant, manualLabels]);
 
   const fetchContacts = async () => {
     if (!accessToken) return;
@@ -601,7 +612,7 @@ const App: React.FC = () => {
         }
       }
 
-      return { ...email, category };
+      return { ...email, category, smartLabel: manualLabels[email.fromEmail] || email.smartLabel };
     });
 
     return enriched.filter(email => {
@@ -618,7 +629,7 @@ const App: React.FC = () => {
       const dateB = new Date(b.rawDate).getTime();
       return dateB - dateA;
     });
-  }, [emails, manualAllies, manualUnimportant, activeTab, repliedThreads]);
+  }, [emails, manualAllies, manualUnimportant, activeTab, repliedThreads, manualLabels]);
 
   if (!accessToken) {
     return (
@@ -895,17 +906,24 @@ const App: React.FC = () => {
                 <div className="space-y-8 p-6">
                   <h3 className="text-xl font-black uppercase tracking-widest text-haki-red font-mono">Command Intelligence Dashboard</h3>
 
-                  {/* Category Breakdown */}
+                  {/* Category Breakdown - Clickable */}
                   <div className="grid grid-cols-3 gap-4">
                     {[
-                      { label: 'Action Required', count: emails.filter(e => e.category === 'Action Required').length, color: 'haki-red', glow: 'rgba(230,30,42,0.2)' },
-                      { label: 'Awaiting Response', count: emails.filter(e => e.category === 'Awaiting Response').length, color: 'slate-400', glow: 'rgba(100,116,139,0.1)' },
-                      { label: 'Low Priority', count: emails.filter(e => e.category === 'Low Priority').length, color: 'slate-600', glow: 'rgba(71,85,105,0.1)' },
+                      { label: 'Action Required', count: emails.filter(e => e.category === 'Action Required').length, color: 'haki-red', glow: 'rgba(230,30,42,0.2)', tab: 'Swordsman (Priority)' },
+                      { label: 'Awaiting Response', count: emails.filter(e => e.category === 'Awaiting Response').length, color: 'slate-400', glow: 'rgba(100,116,139,0.1)', tab: 'Navigator (Inbox)' },
+                      { label: 'Low Priority', count: emails.filter(e => e.category === 'Low Priority').length, color: 'slate-600', glow: 'rgba(71,85,105,0.1)', tab: 'Blackbeard' },
                     ].map(stat => (
-                      <div key={stat.label} className="haki-card p-6 text-center border-white/5" style={{ boxShadow: `0 0 30px ${stat.glow}` }}>
-                        <p className={`text-3xl font-black text-${stat.color} font-mono`}>{stat.count}</p>
+                      <button
+                        key={stat.label}
+                        onClick={() => setActiveTab(stat.tab as any)}
+                        className="haki-card p-6 text-center border-white/5 cursor-pointer hover:border-haki-red/30 transition-all hover:scale-[1.02] active:scale-95 group"
+                        style={{ boxShadow: `0 0 30px ${stat.glow}` }}
+                        title={`View ${stat.label} emails`}
+                      >
+                        <p className={`text-3xl font-black text-${stat.color} font-mono group-hover:scale-110 transition-transform inline-block`}>{stat.count}</p>
                         <p className="text-[8px] font-black uppercase tracking-[0.3em] text-slate-600 font-mono mt-2">{stat.label}</p>
-                      </div>
+                        <p className="text-[7px] text-slate-700 font-mono mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Click to view →</p>
+                      </button>
                     ))}
                   </div>
 
@@ -1004,19 +1022,82 @@ const App: React.FC = () => {
                   </div>
                 </div>
               ) : activeTab === 'Commander' ? (
-                <div className="h-full flex flex-col p-6 max-w-4xl mx-auto w-full">
-                  <div className="flex items-center gap-4 mb-8">
+                <div className="h-full flex flex-col p-6 max-w-4xl mx-auto w-full gap-4">
+                  <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-haki-red/10 border border-haki-red/20 flex items-center justify-center text-haki-red shadow-[0_0_20px_rgba(230,30,42,0.1)]">
                       <Terminal size={24} />
                     </div>
-                    <div>
+                    <div className="flex-1">
                       <h3 className="text-xl font-black uppercase tracking-widest text-haki-red font-mono">Commander's Quarters</h3>
                       <p className="text-[10px] text-slate-500 font-mono uppercase tracking-[0.2em]">Strategic Signal Intelligence Terminal</p>
                     </div>
+                    {/* Live status indicators */}
+                    <div className="flex gap-3">
+                      <div className="text-center">
+                        <p className="text-lg font-black text-haki-red font-mono">{emails.filter(e => e.category === 'Action Required').length}</p>
+                        <p className="text-[7px] text-slate-600 uppercase font-mono tracking-wider">Urgent</p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-lg font-black text-slate-400 font-mono">{emails.filter(e => !e.read).length}</p>
+                        <p className="text-[7px] text-slate-600 uppercase font-mono tracking-wider">Unread</p>
+                      </div>
+                    </div>
                   </div>
 
+                  {/* Quick Command Chips */}
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { label: '📊 Status Report', cmd: 'Give me a full status report of my inbox' },
+                      { label: '🗑️ Purge Noise', cmd: 'Purge all the noise from my inbox' },
+                      { label: '✍️ Draft Email', cmd: 'Draft a professional follow up email' },
+                      { label: '🎯 Top Priority', cmd: 'What are my most urgent emails right now?' },
+                      { label: '🤝 Ally Summary', cmd: 'Who are my strongest allies based on email patterns?' },
+                    ].map(chip => (
+                      <button
+                        key={chip.label}
+                        onClick={() => setChatInput(chip.cmd)}
+                        className="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-wider font-mono border border-white/10 bg-white/5 text-slate-400 hover:border-haki-red/40 hover:text-haki-red hover:bg-haki-red/5 transition-all"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Urgent Signals Panel */}
+                  {emails.filter(e => e.category === 'Action Required').length > 0 && (
+                    <div className="haki-card border-haki-red/20 bg-haki-red/[0.03] p-4">
+                      <h4 className="text-[8px] font-black uppercase tracking-[0.3em] text-haki-red mb-3 font-mono flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 bg-haki-red rounded-full animate-pulse" />
+                        Action Required — {emails.filter(e => e.category === 'Action Required').length} signals need your attention
+                      </h4>
+                      <div className="space-y-2">
+                        {emails.filter(e => e.category === 'Action Required').slice(0, 4).map(email => (
+                          <button
+                            key={email.id}
+                            onClick={() => { setSelectedEmail(email); setActiveTab('Navigator (Inbox)'); }}
+                            className="w-full flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:border-haki-red/40 hover:bg-haki-red/5 transition-all text-left group"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[10px] font-black text-white/80 font-mono truncate group-hover:text-haki-red transition-colors">{email.subject}</p>
+                              <p className="text-[8px] text-slate-600 font-mono">{email.from} · {email.date}</p>
+                            </div>
+                            <ChevronRight size={12} className="text-slate-700 group-hover:text-haki-red transition-colors shrink-0 ml-2" />
+                          </button>
+                        ))}
+                        {emails.filter(e => e.category === 'Action Required').length > 4 && (
+                          <button
+                            onClick={() => setActiveTab('Swordsman (Priority)')}
+                            className="w-full text-[8px] font-black text-slate-600 hover:text-haki-red transition-colors font-mono uppercase tracking-wider py-1"
+                          >
+                            +{emails.filter(e => e.category === 'Action Required').length - 4} more → View all
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Chat Messages */}
-                  <div className="flex-1 overflow-y-auto mb-6 pr-4 custom-scrollbar space-y-6">
+                  <div className="flex-1 overflow-y-auto pr-4 custom-scrollbar space-y-4 min-h-0">
                     {chatMessages.map((msg) => (
                       <motion.div
                         key={msg.id}
@@ -1059,7 +1140,7 @@ const App: React.FC = () => {
                       autoFocus
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Issue strategic orders (e.g., 'Draft an email...', 'Clean my inbox'...)"
+                      placeholder="Issue orders: 'Draft reply to Alyssa...', 'Summarize Finance emails', 'Who needs a response?'"
                       className="w-full bg-haki-slate border border-white/10 rounded-2xl p-6 text-[13px] font-bold text-white focus:outline-none focus:border-haki-red/40 transition-all font-mono pr-16 shadow-[0_0_50px_rgba(0,0,0,0.5)]"
                     />
                     <button
@@ -1113,9 +1194,19 @@ const App: React.FC = () => {
                             {email.category}
                           </span>
                           {labelStyle && email.smartLabel && (
-                            <span className={`text-[7px] font-black px-2.5 py-1 rounded-lg uppercase tracking-[0.15em] font-mono border ${labelStyle.bg} ${labelStyle.text} ${labelStyle.border}`}>
-                              {email.smartLabel}
-                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const labels: SmartLabel[] = ['Finance', 'Partnerships', 'Operations', 'Support', 'Newsletter', 'Marketing', 'Personal', 'Business'];
+                                const currentIndex = labels.indexOf(email.smartLabel!);
+                                const nextLabel = labels[(currentIndex + 1) % labels.length];
+                                setManualLabels(prev => ({ ...prev, [email.fromEmail]: nextLabel }));
+                              }}
+                              className={`text-[7px] font-black px-2.5 py-1 rounded-lg uppercase tracking-[0.15em] font-mono border transition-all hover:brightness-150 hover:scale-105 active:scale-95 cursor-pointer ${labelStyle.bg} ${labelStyle.text} ${labelStyle.border}`}
+                              title="Click to change label — I'll remember your choice"
+                            >
+                              {email.smartLabel} ✎
+                            </button>
                           )}
                           {!email.read && <div className="w-1.5 h-1.5 rounded-full bg-haki-red shadow-[0_0_10px_#E61E2A] mt-1" />}
                         </div>
