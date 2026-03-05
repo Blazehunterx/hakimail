@@ -22,7 +22,8 @@ import {
   Users,
   RefreshCw,
   ArrowDownCircle,
-  Terminal
+  Terminal,
+  Share
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGoogleLogin, googleLogout } from '@react-oauth/google';
@@ -605,7 +606,8 @@ const App: React.FC = () => {
       const response = await antigravityAI.processCommand(chatInput, {
         emails,
         allies,
-        contactProfiles
+        contactProfiles,
+        selectedEmail: selectedEmail || undefined
       });
 
       const aiMsg: ChatMessage = {
@@ -1143,6 +1145,10 @@ const App: React.FC = () => {
                     </div>
                     {/* Live status indicators */}
                     <div className="flex gap-3">
+                      <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-haki-slate border border-white/5 shadow-inner">
+                        <div className={`w-1.5 h-1.5 rounded-full ${import.meta.env.VITE_NOTION_TOKEN ? 'bg-emerald-500 animate-pulse shadow-[0_0_8px_#10b981]' : 'bg-slate-600'}`} />
+                        <span className="text-[7px] font-black text-slate-400 uppercase tracking-widest font-mono">Notion Bridge</span>
+                      </div>
                       <div className="text-center">
                         <p className="text-lg font-black text-haki-red font-mono">{processedEmails.filter(e => e.category === 'Action Required').length}</p>
                         <p className="text-[7px] text-slate-600 uppercase font-mono tracking-wider">Urgent</p>
@@ -1452,6 +1458,16 @@ const App: React.FC = () => {
                   title="Purge Signal (Delete)"
                 >
                   <Trash2 size={20} className="text-slate-500 group-hover:text-haki-red transition-colors" />
+                </button>
+                <button
+                  onClick={() => handleNotionAction({
+                    title: selectedEmail.subject,
+                    content: `Source: ${selectedEmail.from}\nDate: ${selectedEmail.date}\n\nSnippet: ${selectedEmail.snippet}\n\nLink: https://mail.google.com/mail/u/0/#inbox/${selectedEmail.id}`
+                  })}
+                  className="w-12 h-12 rounded-xl bg-slate-900/80 border border-white/10 flex items-center justify-center hover:bg-emerald-500/20 hover:border-emerald-500/40 transition-all group"
+                  title="Transfer to Notion"
+                >
+                  <Share size={20} className="text-slate-500 group-hover:text-emerald-400 transition-colors" />
                 </button>
                 <button
                   onClick={() => setSelectedEmail(null)}

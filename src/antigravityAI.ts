@@ -278,7 +278,7 @@ export const antigravityAI = {
     /**
      * Commander Intelligence: Process natural language orders
      */
-    async processCommand(text: string, context: { emails: any[], allies: any[], contactProfiles: any }): Promise<{ text: string; action?: { type: string; payload: any } }> {
+    async processCommand(text: string, context: { emails: any[], allies: any[], contactProfiles: any, selectedEmail?: any }): Promise<{ text: string; action?: { type: string; payload: any } }> {
         const input = text.toLowerCase();
 
         // 1. Draft Command
@@ -351,18 +351,27 @@ export const antigravityAI = {
         }
 
         // 5. Notion Commands
-        if (input.includes('notion') || input.includes('save to notion') || input.includes('add to notion')) {
-            const topicMatch = text.match(/(?:save|add|put)\s+(.+?)\s+(?:to|in)\s+notion/i) ||
-                text.match(/notion\s+(?:about|regarding)\s+(.+)/i);
-            const topic = topicMatch ? topicMatch[1] : 'this signal';
+        if (input.includes('notion') || input.includes('save') || input.includes('add') || input.includes('note') || input.includes('remind')) {
+            const topicMatch = text.match(/(?:save|add|put|note|remind)\s+(.+?)\s+(?:to|in)\s+notion/i) ||
+                text.match(/notion\s+(?:about|regarding)\s+(.+)/i) ||
+                text.match(/(?:save|add|note)\s+(.+)/i);
+
+            let topic = topicMatch ? topicMatch[1] : 'Manual Entry';
+            let content = `Captured via Hakimail Commander\nTopic: ${topic}\nDate: ${new Date().toLocaleString()}\nSource: Strategic Terminal`;
+
+            // If user says "Save this" or "Save email" and one is selected, use its data
+            if ((input.includes('this') || input.includes('email') || input.includes('message')) && context.selectedEmail) {
+                topic = `Email: ${context.selectedEmail.subject}`;
+                content = `Source: ${context.selectedEmail.from}\nDate: ${context.selectedEmail.date}\n\nSnippet: ${context.selectedEmail.snippet}\n\nLink: https://mail.google.com/mail/u/0/#inbox/${context.selectedEmail.id}\n\nStatus: Captured via Commander`;
+            }
 
             return {
-                text: `Orders confirmed. I'm transmitting the data for "${topic}" to your Notion workspace. One moment while I bridge the connection.`,
+                text: `Orders confirmed. I've prepared a Notion dispatch regarding "${topic}". I'm bridging the connection now.`,
                 action: {
                     type: 'notion',
                     payload: {
                         title: topic,
-                        content: `Captured from Hakimail: ${topic}\nDate: ${new Date().toLocaleString()}`
+                        content: content
                     }
                 }
             };
@@ -373,11 +382,12 @@ export const antigravityAI = {
             return {
                 text: "I am Antigravity, your Strategic Signal Interpreter. You can order me to:\n" +
                     "• 'Draft an email to [Name] about [Topic]'\n" +
-                    "• 'Clean my inbox' (Bulk purge noise)\n" +
-                    "• 'Give me a status report'\n" +
-                    "• 'Save [Topic] to Notion'\n" +
-                    "• 'Make [email] an ally'\n" +
-                    "• Ask questions about your contacts or signals."
+                    "• 'Save this email to Notion' (Bridge selected signal to workspace)\n" +
+                    "• 'Note [Topic] to Notion' (Direct data capture)\n" +
+                    "• 'Give me a status report' (Strategic overview)\n" +
+                    "• 'Clean my inbox' (Bulk purge noise signals)\n" +
+                    "• 'Make [email] an ally' (Prioritize contact)\n" +
+                    "• Ask strategic questions about your signals."
             };
         }
 
