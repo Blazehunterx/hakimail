@@ -9,6 +9,13 @@ export default defineConfig({
     port: 5177,
     strictPort: true,
     host: true,
+    proxy: {
+      '/notion-api': {
+        target: 'https://api.notion.com/v1',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/notion-api/, '')
+      }
+    }
   },
   plugins: [
     react(),

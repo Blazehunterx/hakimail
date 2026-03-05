@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
   CheckCircle2,
@@ -29,6 +29,7 @@ import { useGoogleLogin, googleLogout } from '@react-oauth/google';
 import { gmailService } from './gmailService';
 import { antigravityAI, type AISuggestion, type ReportShift, type SmartLabel, smartLabelColors } from './antigravityAI';
 import { contactIntelligence, type ContactProfile } from './contactIntelligence';
+import { notionService } from './notionService';
 
 // --- Types ---
 interface Email {
@@ -136,12 +137,18 @@ const App: React.FC = () => {
     return saved ? JSON.parse(saved).map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })) : [];
   });
   const [chatInput, setChatInput] = useState('');
+  const chatInputRef = useRef<HTMLInputElement>(null);
   const [isAIProcessing, setIsAIProcessing] = useState(false);
   const [manualLabels, setManualLabels] = useState<Record<string, SmartLabel>>(() => {
     try {
       const stored = localStorage.getItem('hakimail_labels');
       return stored ? JSON.parse(stored) : {};
     } catch { return {}; }
+  });
+  const [missionBriefing, setMissionBriefing] = useState<string>(() => {
+    try {
+      return localStorage.getItem('hakimail_mission') || 'Onboard new CSS merchants and optimize shopping feeds';
+    } catch { return 'Onboard new CSS merchants and optimize shopping feeds'; }
   });
 
   const login = useGoogleLogin({
@@ -215,6 +222,17 @@ const App: React.FC = () => {
     antigravityAI.syncManualClassifications(manualAllies, manualUnimportant);
     antigravityAI.syncManualLabels(manualLabels);
   }, [manualAllies, manualUnimportant, manualLabels]);
+
+  useEffect(() => {
+    localStorage.setItem('hakimail_mission', missionBriefing);
+    antigravityAI.setMission(missionBriefing);
+  }, [missionBriefing]);
+
+  useEffect(() => {
+    if (activeTab === 'Commander' && chatInputRef.current) {
+      chatInputRef.current.focus();
+    }
+  }, [activeTab]);
 
   const fetchContacts = async () => {
     if (!accessToken) return;
@@ -492,6 +510,45 @@ const App: React.FC = () => {
     }
   };
 
+  const handleNotionAction = async (payload: { title: string; content: string }) => {
+    try {
+      setLoading(true);
+      // First, get the first available database
+      const databases = await notionService.searchDatabases();
+      if (databases.length === 0) {
+        alert("Transmission Failed: No databases found. Please share a database with the integration in Notion.");
+        return;
+      }
+
+      const databaseId = databases[0].id;
+
+      // Create a simple page with the title
+      await notionService.createPage(databaseId, {
+        "Name": {
+          "title": [
+            {
+              "text": {
+                "content": payload.title
+              }
+            }
+          ]
+        },
+        "Status": {
+          "select": {
+            "name": "To Do"
+          }
+        }
+      });
+
+      alert(`LOG POSE UPDATED: "${payload.title}" successfully recorded in Notion.`);
+    } catch (err) {
+      console.error("Notion Error:", err);
+      alert("Notion Transmission Failed. Check the log for details.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const executeAICommand = (command: any) => {
     switch (command.type) {
       case 'draft':
@@ -505,11 +562,20 @@ const App: React.FC = () => {
         } as any);
         setShowCompose(true);
         break;
+      case 'notion':
+        handleNotionAction(command.payload);
+        break;
+      case 'select_tab':
+        setActiveTab(command.payload.tab);
+        break;
       case 'purge':
         handleBulkArchive();
         break;
       case 'align':
         toggleManualAlly(command.payload.email);
+        break;
+      case 'notion':
+        handleNotionAction(command.payload);
         break;
       default:
         console.warn('Unknown AI command:', command.type);
@@ -596,6 +662,9 @@ const App: React.FC = () => {
     const enriched = emails.map(email => {
       let category = email.category;
 
+      // MISSION ALIGNMENT
+      const mission = antigravityAI.checkMissionAlignment(email.subject, email.snippet, email.body);
+
       // If this thread has been replied to, force 'Awaiting Response'
       if (repliedThreads.has(email.threadId)) {
         category = 'Awaiting Response';
@@ -605,14 +674,20 @@ const App: React.FC = () => {
         const isAlly = manualAllies.has(email.from) || manualAllies.has(emailAddr);
         const isUnimportant = manualUnimportant.has(email.from) || manualUnimportant.has(emailAddr);
 
-        if (isAlly) {
+        if (isAlly || mission.isMissionTarget) {
           category = 'Action Required';
         } else if (isUnimportant) {
           category = 'Low Priority';
         }
       }
 
-      return { ...email, category, smartLabel: manualLabels[email.fromEmail] || email.smartLabel };
+      return {
+        ...email,
+        category,
+        smartLabel: manualLabels[email.fromEmail] || email.smartLabel,
+        isMissionTarget: mission.isMissionTarget,
+        missionScore: mission.score
+      };
     });
 
     return enriched.filter(email => {
@@ -1069,14 +1144,33 @@ const App: React.FC = () => {
                     {/* Live status indicators */}
                     <div className="flex gap-3">
                       <div className="text-center">
-                        <p className="text-lg font-black text-haki-red font-mono">{emails.filter(e => e.category === 'Action Required').length}</p>
+                        <p className="text-lg font-black text-haki-red font-mono">{processedEmails.filter(e => e.category === 'Action Required').length}</p>
                         <p className="text-[7px] text-slate-600 uppercase font-mono tracking-wider">Urgent</p>
                       </div>
                       <div className="text-center">
-                        <p className="text-lg font-black text-slate-400 font-mono">{emails.filter(e => !e.read).length}</p>
+                        <p className="text-lg font-black text-slate-400 font-mono">{processedEmails.filter(e => !e.read).length}</p>
                         <p className="text-[7px] text-slate-600 uppercase font-mono tracking-wider">Unread</p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Mission Briefing Hub */}
+                  <div className="haki-card border-amber-500/20 bg-amber-500/[0.03] p-6">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500">
+                        <Anchor size={16} />
+                      </div>
+                      <div>
+                        <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-500 font-mono">Mission Briefing</h4>
+                        <p className="text-[8px] text-slate-600 font-mono uppercase">I will prioritize signals that align with this goal</p>
+                      </div>
+                    </div>
+                    <textarea
+                      value={missionBriefing}
+                      onChange={(e) => setMissionBriefing(e.target.value)}
+                      placeholder="e.g., Onboard new CSS merchants from Awin and Tradetracker..."
+                      className="w-full bg-black/40 border border-white/5 rounded-xl p-4 text-[12px] font-bold text-white focus:outline-none focus:border-amber-500/40 transition-all font-mono resize-none h-20"
+                    />
                   </div>
 
                   {/* Quick Command Chips */}
@@ -1087,13 +1181,16 @@ const App: React.FC = () => {
                       { label: '✍️ Draft Email', cmd: 'Draft a professional follow up email' },
                       { label: '🎯 Top Priority', cmd: 'What are my most urgent emails right now?' },
                       { label: '🤝 Ally Summary', cmd: 'Who are my strongest allies based on email patterns?' },
-                    ].map(chip => (
+                    ].map((order) => (
                       <button
-                        key={chip.label}
-                        onClick={() => setChatInput(chip.cmd)}
-                        className="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-wider font-mono border border-white/10 bg-white/5 text-slate-400 hover:border-haki-red/40 hover:text-haki-red hover:bg-haki-red/5 transition-all"
+                        key={order.label}
+                        onClick={() => {
+                          setChatInput(order.cmd);
+                          setTimeout(() => chatInputRef.current?.focus(), 0);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-white/5 border border-white/5 hover:border-haki-red/40 hover:bg-haki-red/5 text-[9px] font-black uppercase tracking-wider text-slate-500 hover:text-haki-red transition-all font-mono"
                       >
-                        {chip.label}
+                        {order.label}
                       </button>
                     ))}
                   </div>
@@ -1110,13 +1207,21 @@ const App: React.FC = () => {
                           <button
                             key={email.id}
                             onClick={() => { setSelectedEmail(email); setActiveTab('Navigator (Inbox)'); }}
-                            className="w-full flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:border-haki-red/40 hover:bg-haki-red/5 transition-all text-left group"
+                            className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all text-left group ${email.isMissionTarget
+                              ? 'bg-amber-500/5 border-amber-500/20 hover:border-amber-500/40'
+                              : 'bg-white/5 border-white/5 hover:border-haki-red/40 hover:bg-haki-red/5'
+                              }`}
                           >
                             <div className="flex-1 min-w-0">
-                              <p className="text-[10px] font-black text-white/80 font-mono truncate group-hover:text-haki-red transition-colors">{email.subject}</p>
+                              <div className="flex items-center gap-2 mb-1">
+                                <p className={`text-[10px] font-black font-mono truncate transition-colors ${email.isMissionTarget ? 'text-amber-400 group-hover:text-amber-300' : 'text-white/80 group-hover:text-haki-red'}`}>{email.subject}</p>
+                                {email.isMissionTarget && (
+                                  <span className="text-[7px] font-black px-1.5 py-0.5 bg-amber-500 text-black uppercase font-mono rounded shrink-0">MISSION TARGET</span>
+                                )}
+                              </div>
                               <p className="text-[8px] text-slate-600 font-mono">{email.from} · {email.date}</p>
                             </div>
-                            <ChevronRight size={12} className="text-slate-700 group-hover:text-haki-red transition-colors shrink-0 ml-2" />
+                            <ChevronRight size={12} className={`shrink-0 ml-2 transition-colors ${email.isMissionTarget ? 'text-amber-500/50 group-hover:text-amber-400' : 'text-slate-700 group-hover:text-haki-red'}`} />
                           </button>
                         ))}
                         {processedEmails.filter(e => e.category === 'Action Required').length > 4 && (
@@ -1172,7 +1277,7 @@ const App: React.FC = () => {
                   {/* Input Area */}
                   <form onSubmit={handleChatSubmit} className="relative">
                     <input
-                      autoFocus
+                      ref={chatInputRef}
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Issue orders: 'Draft reply to Alyssa...', 'Summarize Finance emails', 'Who needs a response?'"
@@ -1386,6 +1491,9 @@ const App: React.FC = () => {
                       <div className="flex items-center gap-4">
                         <p className="text-[10px] text-haki-red font-black uppercase tracking-[0.3em] font-mono">{selectedEmail.from}</p>
                         <span className="text-[10px] text-slate-600 font-black font-mono">{selectedEmail.date}</span>
+                        {(selectedEmail as any).isMissionTarget && (
+                          <span className="text-[9px] font-black px-3 py-1 bg-amber-500 text-black uppercase font-mono rounded shadow-[0_0_15px_rgba(245,158,11,0.4)] animate-pulse">MISSION TARGET</span>
+                        )}
 
                         <div className="flex gap-2">
                           {/* ALLY BUTTON (Jolly Roger) */}
@@ -1602,10 +1710,28 @@ const App: React.FC = () => {
                                   <CheckCircle2 size={16} />
                                 </div>
                               </div>
-                              <p className={`text-[11px] leading-relaxed transition-colors italic font-mono
-                                  ${selectedTacticIndex === i ? 'text-white font-bold' : 'text-white/50 group-hover:text-white'}`}>
-                                {resp.text}
+                              <p className={`text-[12px] leading-relaxed font-mono italic mb-4 ${selectedTacticIndex === i ? 'text-white' : 'text-slate-500'}`}>
+                                "{resp.text}"
                               </p>
+                              {selectedTacticIndex === i && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setComposeData({
+                                      to: selectedEmail.fromEmail,
+                                      subject: selectedEmail.subject.startsWith('Re:') ? selectedEmail.subject : `Re: ${selectedEmail.subject}`,
+                                      body: resp.text,
+                                      originalBody: selectedEmail.body,
+                                      threadId: selectedEmail.threadId
+                                    } as any);
+                                    setShowCompose(true);
+                                  }}
+                                  className="w-full py-3 bg-haki-red text-white text-[10px] font-black uppercase tracking-[0.2em] font-mono rounded-xl hover:bg-haki-red/80 transition-all shadow-lg flex items-center justify-center gap-2"
+                                >
+                                  <Send size={14} />
+                                  STRIKE BACK
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>

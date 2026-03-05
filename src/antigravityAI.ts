@@ -27,6 +27,7 @@ let tacticalStyleMemory: StyleMemory = {
 let manualAlliesMemory = new Set<string>();
 let manualRoguesMemory = new Set<string>();
 let manualLabelsMemory: Record<string, SmartLabel> = {};
+let missionBriefingMemory: string = "";
 
 export const antigravityAI = {
     async learnFromSentSignals(sentEmails: any[]) {
@@ -51,6 +52,28 @@ export const antigravityAI = {
     syncManualLabels(labels: Record<string, SmartLabel>) {
         manualLabelsMemory = labels;
         console.log("// HAKI LABELS UPDATED: Manual label overrides synced.");
+    },
+
+    setMission(mission: string) {
+        missionBriefingMemory = mission;
+        console.log("// MISSION BRIEFING UPDATED:", mission);
+    },
+
+    checkMissionAlignment(subject: string, snippet: string, body: string): { isMissionTarget: boolean; score: number } {
+        if (!missionBriefingMemory) return { isMissionTarget: false, score: 0 };
+
+        const content = `${subject} ${snippet} ${body}`.toLowerCase();
+        const mission = missionBriefingMemory.toLowerCase();
+
+        // Simple but effective alignment check
+        const missionKeywords = mission.split(/\s+/).filter(w => w.length > 3);
+        const matches = missionKeywords.filter(kw => content.includes(kw));
+
+        const score = matches.length / Math.max(1, missionKeywords.length);
+        return {
+            isMissionTarget: score > 0.3 || content.includes(mission),
+            score
+        };
     },
 
     async analyzeEmail(subject: string, snippet: string, from: string, body: string): Promise<AISuggestion> {
@@ -80,39 +103,48 @@ export const antigravityAI = {
         const lengthSignal = tacticalStyleMemory.averageLength < 100 ? "concise" : "detailed";
         console.log(`// TACTICAL GEN: Drafting ${lengthSignal} signal mirroring Captain's style.`);
 
+        // --- Strategic Mission Alignment ---
+        const alignment = this.checkMissionAlignment(subject, snippet, body);
+
+        // --- Tactical Response Blueprints (CSS Edition) ---
+        let strategicDraft = '';
+        if (fullContent.includes('awin') || fullContent.includes('tradetracker') || fullContent.includes('daisycon')) {
+            strategicDraft = `${salutation} ${senderName},\n\nI've checked the latest update from your affiliate portal. The PriceRadar CSS campaign looks solid. We'll ensure the product feeds are synchronized to capture the current performance peaks. ${closing}.`;
+        } else if (fullContent.includes('onboarding') || fullContent.includes('product feed') || fullContent.includes('merchant center')) {
+            strategicDraft = `${salutation} ${senderName},\n\nExcellent. To proceed with the PriceRadar CSS onboarding, please provide the XML/CSV product feed URL. We'll link it to our Merchant Center and run the initial diagnostics. ${closing}.`;
+        } else if (fullContent.includes('commission') || fullContent.includes('payout')) {
+            strategicDraft = `${salutation} ${senderName},\n\nReceived the commission update. We'll adjust our bidding strategies on the shopping side to reflect the new rates and maximize volume. ${closing}.`;
+        } else {
+            strategicDraft = isRejection
+                ? `${salutation} ${senderName},\n\nThank you for the update. I understand that ${constraintSignal} on your end mean we can't move forward with a collaboration at this time. I'll leave it for now and wish you the best of luck with your current setup. ${closing}.`
+                : isSkool
+                    ? `${salutation} ${senderName},\n\nRegarding the Skool Retention Deep Dive, I've received your request. I'm currently auditing the onboarding flow and will have a Loom recording ready for you by the end of the day. Talk soon.`
+                    : `${salutation} ${senderName},\n\nThanks for your message. I've received the details and will review how this fits into our roadmap. I'll reach out if I have any further questions. ${closing}.`;
+        }
+
         return {
             summary: isRejection
                 ? `// SIGNAL ANALYSIS: Collaboration not possible. Barrier: ${constraintSignal}. Priority: ARCHIVE.`
-                : isSkool
-                    ? `// STRATEGIC ALERT: Skool 'Retention Deep Dive' inquiry detected. Priority: CRITICAL.`
-                    : `// STATUS SCAN: Standard business signal.`,
+                : alignment.isMissionTarget
+                    ? `// TACTICAL ALERT: MISSION TARGET DETECTED. Aligns with: "${missionBriefingMemory}". Priority: CRITICAL.`
+                    : isSkool
+                        ? `// STRATEGIC ALERT: Skool 'Retention Deep Dive' inquiry detected. Priority: CRITICAL.`
+                        : `// STATUS SCAN: Standard business signal.`,
             tactics: [
                 {
-                    type: 'Navigator',
-                    text: isRejection
-                        ? `${salutation} ${senderName},\n\nThank you for the update. I understand that ${constraintSignal} on your end mean we can't move forward with a collaboration at this time. I'll leave it for now and wish you the best of luck with your current setup. ${closing}.`
-                        : isSkool
-                            ? `${salutation} ${senderName},\n\nRegarding the Skool Retention Deep Dive, I've received your request. I'm currently auditing the onboarding flow and will have a Loom recording ready for you by the end of the day. Talk soon.`
-                            : `${salutation} ${senderName},\n\nThanks for your message. I've received the details and will review how this fits into our roadmap. I'll reach out if I have any further questions. ${closing}.`
+                    type: 'Oracle',
+                    text: strategicDraft
                 },
                 {
-                    type: 'Swordsman',
+                    type: 'Navigator',
                     text: isRejection
                         ? `${salutation} ${senderName},\n\nThanks for letting me know. I understand the constraints regarding ${constraintSignal}. We'll leave it here for now. All the best.`
                         : isSkool
                             ? `${salutation} ${senderName},\n\nConfirmed. The Skool audit is prioritized. I'm focusing on the retention leaks now—expect the Loom vid shortly. Thanks.`
                             : `${salutation} ${senderName},\n\nReceived. I've reviewed the parameters and am moving this to the next stage. I'll update you as soon as there's a resolution. Efficient and handled.`
-                },
-                {
-                    type: 'Monkey',
-                    text: isRejection
-                        ? `Hey ${senderName}! Thanks for the quick update! Totally understand the policy with ${constraintSignal}. No worries at all! I'll leave it for now and hope everything goes great on your side. Have a good one! ${tacticalStyleMemory.useEmojis ? '😊' : ''}`
-                        : isSkool
-                            ? `Hey ${senderName}! So excited to dive into the Skool project! I'm recordin' the Loom right now—can't wait to show you what I found. Keep being awesome! ${tacticalStyleMemory.useEmojis ? '🚀' : ''}`
-                            : `Hey ${senderName}! Hope you're doing well! Got your message—everything looks great. I'm on it and will ping you once I have more info. Have a blast! ${tacticalStyleMemory.useEmojis ? '✨' : ''}`
                 }
             ],
-            toneMatch: isRejection ? "Professional & Resigned" : isSkool ? "Helpful & Strategic" : "Direct & Friendly"
+            toneMatch: alignment.isMissionTarget ? "Strategic & Urgent" : isRejection ? "Professional & Resigned" : "Direct & Friendly"
         };
     },
 
@@ -268,6 +300,26 @@ export const antigravityAI = {
             };
         }
 
+        // 1.5 Urgent / Priority Query
+        if (input.includes('urgent') || input.includes('priority') || input.includes('critical')) {
+            const urgentEmails = context.emails.filter(e => e.category === 'Action Required');
+            if (urgentEmails.length === 0) {
+                return { text: "The seas are calm, Captain. No urgent signals requiring immediate intervention detected in this sector." };
+            }
+
+            const missionCount = urgentEmails.filter(e => e.isMissionTarget).length;
+            let response = `I've identified ${urgentEmails.length} urgent signals that require your Haki. `;
+            if (missionCount > 0) {
+                response += `Critically, ${missionCount} of these align directly with your current MISSION BRIEFING. `;
+            }
+            response += "\n\nI've highlighted them in the tactical display below. Shall we draft a response to the most critical one?";
+
+            return {
+                text: response,
+                action: { type: 'select_tab', payload: { tab: 'Swordsman (Priority)' } }
+            };
+        }
+
         // 2. Clean/Purge Command
         if (input.includes('clean') || input.includes('purge') || input.includes('garbage')) {
             const noise = context.emails.filter(e => e.isNoise);
@@ -281,9 +333,9 @@ export const antigravityAI = {
         }
 
         // 3. Status/Report Command
-        if (input.includes('status') || input.includes('report') || input.includes('situation')) {
+        if (input.includes('status') || input.includes('report') || input.includes('situation') || input.includes('summarize')) {
             const report = this.generateHakiReport(context.emails, 'Afternoon');
-            return { text: `COMMAND REPORT:\n\n${report}` };
+            return { text: `STATUS REPORT FOR THE CAPTAIN:\n\n${report}` };
         }
 
         // 4. Ally/Alignment Command
@@ -298,13 +350,32 @@ export const antigravityAI = {
             return { text: "Please specify the email address of the entity you wish to align with the fleet." };
         }
 
-        // 5. General Conversation / Help
+        // 5. Notion Commands
+        if (input.includes('notion') || input.includes('save to notion') || input.includes('add to notion')) {
+            const topicMatch = text.match(/(?:save|add|put)\s+(.+?)\s+(?:to|in)\s+notion/i) ||
+                text.match(/notion\s+(?:about|regarding)\s+(.+)/i);
+            const topic = topicMatch ? topicMatch[1] : 'this signal';
+
+            return {
+                text: `Orders confirmed. I'm transmitting the data for "${topic}" to your Notion workspace. One moment while I bridge the connection.`,
+                action: {
+                    type: 'notion',
+                    payload: {
+                        title: topic,
+                        content: `Captured from Hakimail: ${topic}\nDate: ${new Date().toLocaleString()}`
+                    }
+                }
+            };
+        }
+
+        // 6. General Conversation / Help
         if (input.includes('help') || input.includes('what can you do')) {
             return {
                 text: "I am Antigravity, your Strategic Signal Interpreter. You can order me to:\n" +
                     "• 'Draft an email to [Name] about [Topic]'\n" +
                     "• 'Clean my inbox' (Bulk purge noise)\n" +
                     "• 'Give me a status report'\n" +
+                    "• 'Save [Topic] to Notion'\n" +
                     "• 'Make [email] an ally'\n" +
                     "• Ask questions about your contacts or signals."
             };
