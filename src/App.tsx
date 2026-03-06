@@ -151,6 +151,7 @@ const App: React.FC = () => {
       return localStorage.getItem('hakimail_mission') || 'Onboard new CSS merchants and optimize shopping feeds';
     } catch { return 'Onboard new CSS merchants and optimize shopping feeds'; }
   });
+  const [searchQuery, setSearchQuery] = useState('');
 
   const login = useGoogleLogin({
     onSuccess: (tokenResponse) => {
@@ -312,7 +313,7 @@ const App: React.FC = () => {
     getAiSuggestion();
   }, [selectedEmail, showAI]);
 
-  const fetchEmails = async (loadMore = false) => {
+  const fetchEmails = async (loadMore = false, query?: string) => {
     if (!accessToken) return;
     if (loadMore && !nextPageToken) return;
 
@@ -320,7 +321,11 @@ const App: React.FC = () => {
     if (!loadMore) setIsRefreshing(true);
 
     try {
-      const result = await gmailService.listMessages(accessToken, 25, (loadMore && nextPageToken) ? nextPageToken : undefined, 'label:INBOX');
+      const activeQuery = query !== undefined ? query : searchQuery;
+      // If a specific query is provided (either via search bar or commander), use it instead of just 'label:INBOX'
+      const qParam = activeQuery ? activeQuery : 'label:INBOX';
+
+      const result = await gmailService.listMessages(accessToken, 25, (loadMore && nextPageToken) ? nextPageToken : undefined, qParam);
       const messages = result.messages;
       setNextPageToken(result.nextPageToken);
 
@@ -508,6 +513,7 @@ const App: React.FC = () => {
       console.error('Error sending email:', error);
       alert("Burst Failed! Check your Haki connection.");
     } finally {
+      setSending(false);
     }
   };
 
@@ -577,6 +583,11 @@ const App: React.FC = () => {
         break;
       case 'notion':
         handleNotionAction(command.payload);
+        break;
+      case 'search':
+        setSearchQuery(command.payload.query);
+        setActiveTab('Navigator (Inbox)');
+        fetchEmails(false, command.payload.query);
         break;
       default:
         console.warn('Unknown AI command:', command.type);
@@ -868,6 +879,14 @@ const App: React.FC = () => {
             <div className="relative group hidden lg:block">
               <Search size={14} className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-600 transition-all group-focus-within:text-haki-red" />
               <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setActiveTab('Navigator (Inbox)');
+                    fetchEmails(false, searchQuery);
+                  }
+                }}
                 placeholder="Scan The Sea..."
                 className="bg-haki-slate border border-white/5 rounded-xl pl-12 pr-6 py-2 text-[9px] w-[300px] focus:outline-none focus:border-haki-red/40 transition-all font-black text-white placeholder:text-slate-700 font-mono tracking-widest"
               />

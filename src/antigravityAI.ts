@@ -377,7 +377,21 @@ export const antigravityAI = {
             };
         }
 
-        // 6. General Conversation / Help
+        // 6. Search Command
+        if (input.includes('search') || input.includes('find') || input.includes('show me')) {
+            const queryMatch = text.match(/(?:search for|find|show me)\s+(?:emails\s+from|emails\s+about|signals\s+from|signals\s+about|)?\s*(.+)/i) ||
+                text.match(/search\s+(.+)/i);
+
+            if (queryMatch) {
+                const query = queryMatch[1].trim();
+                return {
+                    text: `Scanning the Grand Line for signals matching: "${query}". Initiating Navigator mode.`,
+                    action: { type: 'search', payload: { query } }
+                };
+            }
+        }
+
+        // 7. General Conversation / Help
         if (input.includes('help') || input.includes('what can you do')) {
             return {
                 text: "I am Antigravity, your Strategic Signal Interpreter. You can order me to:\n" +
