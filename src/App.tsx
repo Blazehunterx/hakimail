@@ -581,9 +581,6 @@ const App: React.FC = () => {
       case 'align':
         toggleManualAlly(command.payload.email);
         break;
-      case 'notion':
-        handleNotionAction(command.payload);
-        break;
       case 'search':
         setSearchQuery(command.payload.query);
         setActiveTab('Navigator (Inbox)');
